@@ -37,6 +37,13 @@ vec4 sampleElement(int idx, vec2 uv) {
 void main() {
   vec4 shaderColor = cosmicShader(v_uv, u_resolution, u_time, u_mouse);
 
+  // When elements are provided, use their alpha as mask.
+  // When no elements, render shader fullscreen (for debugging / no-mask mode).
+  if (u_elementCount == 0) {
+    fragColor = shaderColor;
+    return;
+  }
+
   float mask = 0.0;
   for (int i = 0; i < 8; i++) {
     if (i >= u_elementCount) break;
