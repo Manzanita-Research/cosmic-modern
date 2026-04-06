@@ -36,12 +36,16 @@ From `WICG/html-in-canvas/Examples/webGL.html`:
 ### 6. Direct children requirement
 The spec says: "The element must be a direct child of the `<canvas>`." Our `.cosmic` elements are nested: `canvas > .layout > .card-grid > .card.cosmic`. This might be why `texElementImage2D` fails silently.
 
-## What to debug next
+## Fix applied (2026-04-06)
 
-1. **Check if `onpaint` is firing at all** — add `console.log` in the callback
-2. **Check if `texElementImage2D` works on nested children** — try uploading the `.layout` div (which IS a direct child) instead of individual `.cosmic` elements
-3. **If only direct children work**, restructure: make each `.cosmic` element a direct child of the canvas, or upload `.layout` as a single mask texture
-4. **Post-processing feedback loop** — the warnings come from the post-processing FBO chain reading textures that were derived from `texElementImage2D`. Non-blocking but noisy. Could suppress by skipping post-processing for canvas-api renderer, or by using a separate GL context for post-processing.
+**Root cause confirmed**: `texElementImage2D` only works on direct children of the canvas. The code was uploading nested `.cosmic` elements (`canvas > .layout > .card-grid > .card.cosmic`) which failed silently.
+
+**Solution**: Upload the `.layout` container (direct child of canvas) as a single mask texture instead of per-element textures. Injected CSS gives `.cosmic` elements white backgrounds so they appear with alpha=1 in the captured texture. The composite shader uses that alpha as the mask. With `layoutsubtree`, the canvas WebGL output replaces the visual rendering — users see the shader, not the white fills.
+
+## Still outstanding
+
+- **Post-processing feedback loop** — the warnings come from the post-processing FBO chain reading textures derived from `texElementImage2D`. Non-blocking but noisy. Could suppress by skipping post-processing for canvas-api renderer, or by using a separate GL context for post-processing.
+- **Verify onpaint fires reliably** — if masking still doesn't work, add `console.log` in the onpaint callback to confirm it fires.
 
 ## Architecture
 

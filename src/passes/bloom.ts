@@ -10,12 +10,15 @@ export interface BloomOptions {
   threshold?: number;
   intensity?: number;
   radius?: number;
+  /** Number of blur iterations — more = wider, softer glow. Default 4. */
+  iterations?: number;
 }
 
 export function bloom(options?: BloomOptions): PostPass {
-  const threshold = options?.threshold ?? 0.7;
-  const intensity = options?.intensity ?? 1.0;
-  const radius = options?.radius ?? 8.0;
+  const threshold = options?.threshold ?? 0.3;
+  const intensity = options?.intensity ?? 2.5;
+  const radius = options?.radius ?? 12.0;
+  const iterations = options?.iterations ?? 4;
 
   let extractProgram: WebGLProgram;
   let blurProgram: WebGLProgram;
@@ -36,11 +39,11 @@ export function bloom(options?: BloomOptions): PostPass {
       const { gl, inputTexture, resolution, quad } = ctx;
       ensureInit(gl);
 
-      const [extractFBO, extractTex] = ctx.allocateTempFBO();
-      const [blurFBO, blurTex] = ctx.allocateTempFBO();
+      const [fboA, texA] = ctx.allocateTempFBO();
+      const [fboB, texB] = ctx.allocateTempFBO();
 
-      // Extract bright pixels
-      gl.bindFramebuffer(gl.FRAMEBUFFER, extractFBO);
+      // Extract bright pixels → fboA
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fboA);
       gl.viewport(0, 0, resolution[0], resolution[1]);
       gl.useProgram(extractProgram);
       gl.activeTexture(gl.TEXTURE0);
@@ -49,30 +52,37 @@ export function bloom(options?: BloomOptions): PostPass {
       setUniforms(gl, extractProgram, { u_threshold: threshold });
       drawFullscreenQuad(gl, quad);
 
-      // Horizontal blur
-      gl.bindFramebuffer(gl.FRAMEBUFFER, blurFBO);
+      // Multi-iteration blur: ping-pong between fboA and fboB.
+      // Each iteration grows the radius, giving a wide soft glow.
       gl.useProgram(blurProgram);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, extractTex);
       setUniformInt(gl, blurProgram, "u_input", 0);
-      setUniforms(gl, blurProgram, {
-        u_resolution: resolution,
-        u_direction: [1.0, 0.0] as [number, number],
-        u_radius: radius,
-      });
-      drawFullscreenQuad(gl, quad);
+      setUniforms(gl, blurProgram, { u_resolution: resolution });
 
-      // Vertical blur
-      gl.bindFramebuffer(gl.FRAMEBUFFER, extractFBO);
-      gl.useProgram(blurProgram);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, blurTex);
-      setUniforms(gl, blurProgram, {
-        u_direction: [0.0, 1.0] as [number, number],
-      });
-      drawFullscreenQuad(gl, quad);
+      for (let i = 0; i < iterations; i++) {
+        const iterRadius = radius * (1 + i * 0.8);
 
-      // Combine — use ctx.outputFramebuffer to write to the chain's output
+        // Horizontal: fboA → fboB
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboB);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texA);
+        setUniforms(gl, blurProgram, {
+          u_direction: [1.0, 0.0] as [number, number],
+          u_radius: iterRadius,
+        });
+        drawFullscreenQuad(gl, quad);
+
+        // Vertical: fboB → fboA
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboA);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, texB);
+        setUniforms(gl, blurProgram, {
+          u_direction: [0.0, 1.0] as [number, number],
+          u_radius: iterRadius,
+        });
+        drawFullscreenQuad(gl, quad);
+      }
+
+      // Combine: original scene + blurred bloom → output
       gl.bindFramebuffer(gl.FRAMEBUFFER, ctx.outputFramebuffer);
       gl.viewport(0, 0, resolution[0], resolution[1]);
       gl.useProgram(combineProgram);
@@ -80,7 +90,7 @@ export function bloom(options?: BloomOptions): PostPass {
       gl.bindTexture(gl.TEXTURE_2D, inputTexture);
       setUniformInt(gl, combineProgram, "u_input", 0);
       gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, extractTex);
+      gl.bindTexture(gl.TEXTURE_2D, texA);
       setUniformInt(gl, combineProgram, "u_bloom", 1);
       setUniforms(gl, combineProgram, { u_intensity: intensity });
       drawFullscreenQuad(gl, quad);

@@ -4,8 +4,6 @@ import { createFullscreenQuad, drawFullscreenQuad } from "../core/fullscreen-qua
 import quadVert from "../shaders/quad.vert";
 import compositeFrag from "../shaders/canvas-api-composite.frag";
 
-const MAX_ELEMENTS = 8;
-
 function wrapUserShader(shaderBody: string): string {
   const mainMatch = shaderBody.match(/void\s+main\s*\(\s*\)\s*\{/);
   let helpers = "";
@@ -49,6 +47,8 @@ export class CanvasAPIRenderer implements CosmicRenderer {
   private elementTextures: WebGLTexture[] = [];
   private texturesReady = false;
   private elementCount = 0;
+  private maskStyle: HTMLStyleElement | null = null;
+  private maskWrapper: HTMLDivElement | null = null;
 
   constructor(private shaderSource: string) {}
 
@@ -61,19 +61,49 @@ export class CanvasAPIRenderer implements CosmicRenderer {
     this.program = createProgram(gl, quadVert, fragSource);
     this.quad = createFullscreenQuad(gl);
 
-    // Set layoutsubtree — children participate in layout + hit testing
-    canvas.setAttribute("layoutsubtree", "");
+    // Set layoutsubtree — children participate in layout + hit testing.
+    // The IDL defines `layoutSubtree` as a reflected boolean property.
+    // The WICG example uses layoutsubtree="true" in HTML.
+    (canvas as any).layoutSubtree = true;
+    canvas.setAttribute("layoutsubtree", "true");
 
-    // Move container's children into the canvas
+    // texElementImage2D requires a DIRECT child of the canvas, and the
+    // texture maps to fullscreen UVs. The wrapper must span the full canvas
+    // so the mask aligns 1:1 with the shader output. The original layout
+    // centering (max-width, margin, etc.) goes on an inner div.
+    this.maskWrapper = document.createElement("div");
+    this.maskWrapper.className = "cosmic-mask-wrapper";
+    this.maskWrapper.style.cssText = `
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%;
+      overflow: hidden;
+    `;
+
+    // Preserve the container's layout styles on an inner div
+    const layoutInner = document.createElement("div");
+    layoutInner.className = "cosmic-mask-layout";
+    const containerStyle = getComputedStyle(container);
+    layoutInner.style.cssText = `
+      display: ${containerStyle.display};
+      flex-direction: ${containerStyle.flexDirection};
+      gap: ${containerStyle.gap};
+      max-width: ${containerStyle.maxWidth};
+      margin: ${containerStyle.margin};
+      padding: ${containerStyle.padding};
+      min-height: 100vh;
+    `;
+
     while (container.firstChild) {
       if (container.firstChild !== canvas) {
-        canvas.appendChild(container.firstChild);
+        layoutInner.appendChild(container.firstChild);
       } else {
         const next = container.firstChild.nextSibling;
-        if (next) canvas.appendChild(next);
+        if (next) layoutInner.appendChild(next);
         else break;
       }
     }
+    this.maskWrapper.appendChild(layoutInner);
+    canvas.appendChild(this.maskWrapper);
     container.prepend(canvas);
 
     // Canvas covers the viewport
@@ -84,56 +114,95 @@ export class CanvasAPIRenderer implements CosmicRenderer {
     canvas.style.top = "0";
     canvas.style.left = "0";
 
+    // Inject CSS so .cosmic elements render with solid white backgrounds.
+    // texElementImage2D captures the element's visual appearance as a texture;
+    // white backgrounds give us alpha=1 in the mask where elements are.
+    // With layoutsubtree, the canvas WebGL output replaces the visual rendering,
+    // so users see the shader, not the white fills.
+    this.maskStyle = document.createElement("style");
+    this.maskStyle.textContent = `
+      canvas[layoutsubtree="true"] .cosmic {
+        background: white !important;
+        -webkit-text-fill-color: white !important;
+        -webkit-background-clip: border-box !important;
+        background-clip: border-box !important;
+      }
+    `;
+    document.head.appendChild(this.maskStyle);
+
     // Flip Y for texElementImage2D (like the WICG example)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
 
-    // Pre-allocate element textures
-    for (let i = 0; i < MAX_ELEMENTS; i++) {
-      const tex = gl.createTexture()!;
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      this.elementTextures.push(tex);
-    }
+    // Allocate a single mask texture — we upload the layout container
+    // (direct child of canvas) as one texture, not individual elements.
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.elementTextures.push(tex);
 
-    // onpaint fires when canvas children change — upload textures then.
-    // Per the WICG example, texElementImage2D is called in onpaint,
-    // NOT every frame. The texture persists until the next paint.
-    (canvas as any).onpaint = (event: any) => {
-      this.uploadElementTextures(event?.changedElements);
+    // Detect available APIs
+    const hasOnpaint = "onpaint" in canvas;
+    const hasRequestPaint = typeof (canvas as any).requestPaint === "function";
+    const hasTexElement = typeof (gl as any).texElementImage2D === "function";
+    console.log("[cosmic-modern] API detection:", {
+      layoutSubtree: (canvas as any).layoutSubtree,
+      onpaint: hasOnpaint,
+      requestPaint: hasRequestPaint,
+      texElementImage2D: hasTexElement,
+      wrapper: this.maskWrapper,
+    });
+
+    // Try both callback styles — property assignment AND addEventListener.
+    // The WICG IDL defines onpaint as EventHandler, so 'paint' event should work.
+    const handlePaint = () => {
+      console.log("[cosmic-modern] paint event fired!");
+      this.uploadElementTextures();
     };
 
-    // Request initial paint
-    (canvas as any).requestPaint?.();
+    if (hasOnpaint) {
+      (canvas as any).onpaint = handlePaint;
+    }
+    canvas.addEventListener("paint", handlePaint as EventListener);
+
+    // Request initial paint. The WICG example does this after onload.
+    if (hasRequestPaint) {
+      // Defer to next frame to match the WICG example pattern (after load)
+      requestAnimationFrame(() => {
+        (canvas as any).requestPaint();
+        console.log("[cosmic-modern] requestPaint() called");
+      });
+    } else {
+      // If requestPaint doesn't exist, try uploading directly
+      console.warn("[cosmic-modern] requestPaint not available, uploading directly");
+      requestAnimationFrame(() => this.uploadElementTextures());
+    }
   }
 
-  /** Upload changed elements as textures. Called from onpaint only. */
-  private uploadElementTextures(changedElements?: Element[]): void {
+  /** Upload the wrapper div as a single mask texture. Called from onpaint. */
+  private uploadElementTextures(): void {
     const gl = this.gl;
 
-    // Find all .cosmic elements that are direct or nested children
-    const cosmicEls = Array.from(
-      this.canvas.querySelectorAll<HTMLElement>(".cosmic")
-    );
-    const count = Math.min(cosmicEls.length, MAX_ELEMENTS);
-
-    for (let i = 0; i < count; i++) {
-      gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(gl.TEXTURE_2D, this.elementTextures[i]);
-      try {
-        (gl as any).texElementImage2D(
-          gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE,
-          cosmicEls[i]
-        );
-      } catch (e) {
-        console.warn(`texElementImage2D failed for element ${i}:`, e);
-      }
+    if (!this.maskWrapper) {
+      console.warn("[cosmic-modern] No mask wrapper — skipping texture upload");
+      return;
     }
 
-    this.elementCount = count;
-    this.texturesReady = true;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.elementTextures[0]);
+    try {
+      (gl as any).texElementImage2D(
+        gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE,
+        this.maskWrapper
+      );
+      this.elementCount = 1;
+      this.texturesReady = true;
+      console.log("[cosmic-modern] texElementImage2D succeeded on wrapper");
+    } catch (e) {
+      console.warn("[cosmic-modern] texElementImage2D failed:", e);
+    }
   }
 
   render(
@@ -175,10 +244,19 @@ export class CanvasAPIRenderer implements CosmicRenderer {
 
   destroy(): void {
     (this.canvas as any).onpaint = null;
+    this.maskStyle?.remove();
+    this.maskStyle = null;
 
-    // Move children back to container
-    while (this.canvas.firstChild) {
-      this.container.appendChild(this.canvas.firstChild);
+    // Unwrap children from maskWrapper > layoutInner back to container
+    if (this.maskWrapper) {
+      const layoutInner = this.maskWrapper.querySelector(".cosmic-mask-layout");
+      if (layoutInner) {
+        while (layoutInner.firstChild) {
+          this.container.appendChild(layoutInner.firstChild);
+        }
+      }
+      this.maskWrapper.remove();
+      this.maskWrapper = null;
     }
 
     this.gl.deleteProgram(this.program);

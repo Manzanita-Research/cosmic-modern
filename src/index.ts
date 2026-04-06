@@ -5,4 +5,5 @@ export type { CosmicElement, CosmicRenderer } from "./renderers/types";
 export { bloom, type BloomOptions } from "./passes/bloom";
 export { interlace, type InterlaceOptions } from "./passes/interlace";
 export { chromaticAberration, type ChromaticAberrationOptions } from "./passes/chromatic-aberration";
+export { grain, type GrainOptions } from "./passes/grain";
 export { customPass } from "./passes/custom";

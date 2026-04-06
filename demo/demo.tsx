@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { DialRoot, useDialKit } from "dialkit";
 import "dialkit/styles.css";
 
-import { CosmicPipeline, bloom, interlace, chromaticAberration, type PostPass } from "../src/index";
+import { CosmicPipeline, bloom, interlace, chromaticAberration, grain, type PostPass } from "../src/index";
 import iridescenceSrc from "../src/shaders/iridescence.frag";
 import plasmaSrc from "../src/shaders/plasma.frag";
 import noiseSrc from "../src/shaders/noise.frag";
@@ -30,14 +30,19 @@ function Controls() {
     },
     bloom: {
       enabled: true,
-      threshold: [0.5, 0.0, 1.0, 0.01],
-      intensity: [0.8, 0.0, 3.0, 0.05],
-      radius: [10, 1, 30, 1],
+      threshold: [0.2, 0.0, 1.0, 0.01],
+      intensity: [3.0, 0.0, 8.0, 0.1],
+      radius: [16, 1, 40, 1],
+      iterations: [5, 1, 8, 1],
     },
     interlace: {
-      enabled: false,
-      lineWidth: [2, 1, 8, 0.5],
-      opacity: [0.2, 0.0, 1.0, 0.01],
+      enabled: true,
+      lineWidth: [1.5, 1, 8, 0.5],
+      opacity: [0.06, 0.0, 1.0, 0.01],
+    },
+    grain: {
+      enabled: true,
+      intensity: [0.06, 0.0, 0.3, 0.005],
     },
     chromatic: {
       enabled: false,
@@ -55,12 +60,18 @@ function Controls() {
           threshold: p.bloom.threshold,
           intensity: p.bloom.intensity,
           radius: p.bloom.radius,
+          iterations: p.bloom.iterations,
         }));
       }
       if (p.interlace.enabled) {
         passes.push(interlace({
           lineWidth: p.interlace.lineWidth,
           opacity: p.interlace.opacity,
+        }));
+      }
+      if (p.grain.enabled) {
+        passes.push(grain({
+          intensity: p.grain.intensity,
         }));
       }
       if (p.chromatic.enabled) {
@@ -92,9 +103,12 @@ function Controls() {
     p.bloom.threshold,
     p.bloom.intensity,
     p.bloom.radius,
+    p.bloom.iterations,
     p.interlace.enabled,
     p.interlace.lineWidth,
     p.interlace.opacity,
+    p.grain.enabled,
+    p.grain.intensity,
     p.chromatic.enabled,
     p.chromatic.offset,
   ]);

@@ -4,11 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>cosmic-modern</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,100..900,0..100,0..1;1,9..144,100..900,0..100,0..1&display=swap" rel="stylesheet">
   <style>
+    @font-face {
+      font-family: 'Commit Mono';
+      src: url('./fonts/CommitMono-Variable.woff2') format('woff2');
+      font-weight: 100 900;
+      font-display: swap;
+    }
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     body {
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: 'Commit Mono', monospace;
+      font-feature-settings: "cv01" 1, "cv03" 1, "cv04" 1, "cv06" 1, "cv11" 1, "ss01" 1, "ss02" 1, "ss03" 1, "ss04" 1, "ss05" 1;
       background: #0a0a0a;
       color: #e0e0e0;
       min-height: 100vh;
@@ -24,16 +35,25 @@
       gap: 3rem;
     }
 
+    h1.cosmic, h2.cosmic, h3.cosmic {
+      font-family: 'Fraunces', serif;
+      font-variation-settings: "WONK" 1, "SOFT" 100;
+    }
+
     h1.cosmic {
       font-size: 4rem;
       font-weight: 800;
       letter-spacing: -0.03em;
+      line-height: 1.1;
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
     }
 
     .subtitle {
+      font-family: 'Fraunces', serif;
+      font-variation-settings: "WONK" 1, "SOFT" 100;
+      font-style: italic;
       font-size: 1.2rem;
       color: #666;
       max-width: 500px;
@@ -88,6 +108,92 @@
       mix-blend-mode: difference;
     }
 
+    h2.cosmic {
+      font-size: 2.4rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    h3.cosmic {
+      font-size: 1.4rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .body-text {
+      font-size: 1.05rem;
+      line-height: 1.7;
+      color: #999;
+      max-width: 600px;
+    }
+
+    .body-text code {
+      background: rgba(255,255,255,0.08);
+      padding: 0.15em 0.4em;
+      border-radius: 4px;
+      font-size: 0.9em;
+    }
+
+    .cosmic-text {
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      font-size: 1.15rem;
+      line-height: 1.8;
+      max-width: 600px;
+    }
+
+    .ring.cosmic {
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      border: 3px solid white;
+      background: transparent !important;
+    }
+
+    .ring.large.cosmic {
+      width: 180px;
+      height: 180px;
+      border-width: 4px;
+    }
+
+    .bordered-pill.cosmic {
+      border-radius: 999px;
+      padding: 0.75rem 2rem;
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: #fff;
+      mix-blend-mode: difference;
+      border: 2px solid white;
+      background: transparent !important;
+    }
+
+    .bordered-card.cosmic {
+      border-radius: 16px;
+      padding: 2rem;
+      min-height: 120px;
+      min-width: 160px;
+      display: flex;
+      align-items: flex-end;
+      border: 2px solid white;
+      background: transparent !important;
+    }
+
+    .wide-bar.cosmic {
+      height: 6px;
+      border-radius: 3px;
+      width: 100%;
+      max-width: 600px;
+    }
+
     svg.cosmic-svg {
       overflow: visible;
     }
@@ -102,12 +208,26 @@
       <p class="subtitle">shader as fill. any element. one class.</p>
     </div>
 
+    <h2 class="cosmic">shader as fill</h2>
+    <p class="body-text">
+      Add the <code>.cosmic</code> class to any element. The shader becomes its fill —
+      text, cards, shapes, borders. No canvas wrangling. No SVG tricks.
+      Just CSS and one class name.
+    </p>
+
     <div class="card-grid">
       <div class="card cosmic"><span>card one</span></div>
       <div class="card cosmic"><span>card two</span></div>
       <div class="card cosmic"><span>card three</span></div>
       <div class="card cosmic"><span>card four</span></div>
     </div>
+
+    <h2 class="cosmic">any element</h2>
+    <p class="body-text">
+      Headings, paragraphs, divs, pills, circles. If CSS can style it,
+      cosmic-modern can fill it. Works with border-radius,
+      clip-path, and every shape you can dream up.
+    </p>
 
     <div class="shapes">
       <div class="circle cosmic"></div>
@@ -116,6 +236,29 @@
       <div class="pill cosmic">iridescent pill</div>
       <div class="pill cosmic">another one</div>
     </div>
+
+    <h3 class="cosmic">border-only shapes</h3>
+    <div class="shapes">
+      <div class="ring cosmic"></div>
+      <div class="ring large cosmic"></div>
+      <div class="ring cosmic"></div>
+      <div class="bordered-pill cosmic">outlined pill</div>
+      <div class="bordered-card cosmic">bordered card</div>
+    </div>
+
+    <h2 class="cosmic">one class</h2>
+    <p class="body-text cosmic cosmic-text">
+      This entire paragraph is filled with the shader. Every glyph, every
+      descender, every ligature — iridescent. No images. No gradients.
+      Just math running at 60fps.
+    </p>
+
+    <div class="wide-bar cosmic"></div>
+
+    <p class="body-text">
+      Built for the browser. Local-first. No build step required.
+      Ship it as a <code>&lt;script&gt;</code> tag or import it as a module.
+    </p>
 
     <svg width="300" height="200" class="cosmic-svg">
       <circle cx="100" cy="100" r="80" class="cosmic" fill="transparent"/>
