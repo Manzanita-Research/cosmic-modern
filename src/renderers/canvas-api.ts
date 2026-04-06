@@ -209,7 +209,8 @@ export class CanvasAPIRenderer implements CosmicRenderer {
     _elements: CosmicElement[],
     time: number,
     mouse: [number, number],
-    outputFramebuffer: WebGLFramebuffer | null
+    outputFramebuffer: WebGLFramebuffer | null,
+    customUniforms?: Record<string, import("../core/shader-program").UniformValue>
   ): void {
     const gl = this.gl;
 
@@ -228,6 +229,8 @@ export class CanvasAPIRenderer implements CosmicRenderer {
       u_time: time,
       u_mouse: mouse,
     });
+
+    if (customUniforms) setUniforms(gl, this.program, customUniforms);
 
     const count = this.texturesReady ? this.elementCount : 0;
     for (let i = 0; i < count; i++) {

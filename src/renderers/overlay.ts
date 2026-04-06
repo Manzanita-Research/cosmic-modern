@@ -71,7 +71,8 @@ export class OverlayRenderer implements CosmicRenderer {
     elements: CosmicElement[],
     time: number,
     mouse: [number, number],
-    outputFramebuffer: WebGLFramebuffer | null
+    outputFramebuffer: WebGLFramebuffer | null,
+    customUniforms?: Record<string, import("../core/shader-program").UniformValue>
   ): void {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, outputFramebuffer);
@@ -85,6 +86,8 @@ export class OverlayRenderer implements CosmicRenderer {
       u_time: time,
       u_mouse: mouse,
     });
+
+    if (customUniforms) setUniforms(gl, this.program, customUniforms);
 
     const count = Math.min(elements.length, MAX_ELEMENTS);
     const dpr = window.devicePixelRatio || 1;

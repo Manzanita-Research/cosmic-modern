@@ -3,11 +3,13 @@ import { PostProcessingChain, type PostPass } from "./post-processing";
 import { OverlayRenderer } from "../renderers/overlay";
 import { CanvasAPIRenderer, isCanvasAPIAvailable } from "../renderers/canvas-api";
 import type { CosmicRenderer } from "../renderers/types";
+import type { UniformValue } from "./shader-program";
 
 export interface CosmicPipelineOptions {
   shader: string;
   post?: PostPass[];
   renderer?: "canvas-api" | "overlay" | "auto";
+  uniforms?: Record<string, UniformValue>;
 }
 
 export class CosmicPipeline {
@@ -75,7 +77,7 @@ export class CosmicPipeline {
     this.elementObserver.updateRects();
     const elements = this.elementObserver.getElements();
     const sceneFBO = this.postChain.getSceneFramebuffer();
-    this.renderer.render(elements, time, this.mouse, sceneFBO);
+    this.renderer.render(elements, time, this.mouse, sceneFBO, this.options.uniforms);
     this.postChain.execute(time);
     this.animationId = requestAnimationFrame(this.tick);
   };

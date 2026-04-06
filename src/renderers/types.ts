@@ -10,7 +10,8 @@ export interface CosmicRenderer {
     elements: CosmicElement[],
     time: number,
     mouse: [number, number],
-    outputFramebuffer: WebGLFramebuffer | null
+    outputFramebuffer: WebGLFramebuffer | null,
+    customUniforms?: Record<string, import("../core/shader-program").UniformValue>
   ): void;
   destroy(): void;
 }
