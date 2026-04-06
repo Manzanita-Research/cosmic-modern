@@ -1,6 +1,6 @@
 // Synth — parametric oscillating color field
-// Ported from Jem's Synesthesia shader. Per-channel control
-// over contrast, oscillation frequency, and phase offset.
+// Per-channel control over contrast, oscillation frequency, and phase offset.
+// Based on IQ cosine palettes with spatial interference patterns.
 
 uniform vec3 u_contrast;
 uniform vec3 u_osc;
@@ -11,28 +11,26 @@ void main() {
   float dist = length(p);
   float angle = atan(p.y, p.x);
 
-  // Base pattern: radial + angular interference
-  float wave = dist * 6.0 - u_time * 0.4;
-  float spiral = angle * 2.0 + dist * 4.0 - u_time * 0.3;
+  // Layered interference pattern
+  float wave1 = sin(dist * 10.0 - u_time * 1.2 + angle * 3.0);
+  float wave2 = sin(p.x * 8.0 - u_time * 0.7 + p.y * 6.0);
+  float wave3 = cos(angle * 5.0 + dist * 7.0 - u_time * 0.9);
+  float pattern = (wave1 + wave2 + wave3) / 3.0;
 
-  // Per-channel oscillation with independent frequencies and phases
-  vec3 t = vec3(wave) + u_phase + u_time * u_osc * 0.5;
+  // Per-channel color with independent oscillation and phase
   vec3 color = vec3(
-    sin(t.r + spiral * u_osc.r),
-    sin(t.g + spiral * u_osc.g * 1.3),
-    sin(t.b + spiral * u_osc.b * 0.7)
+    cos(pattern * 6.2831 * u_osc.r + u_time * 0.4 + u_phase.r),
+    cos(pattern * 6.2831 * u_osc.g + u_time * 0.5 + u_phase.g),
+    cos(pattern * 6.2831 * u_osc.b + u_time * 0.6 + u_phase.b)
   );
 
-  // Remap from [-1,1] to [0,1] with contrast shaping
+  // Remap [-1,1] → [0,1] then apply contrast
   color = color * 0.5 + 0.5;
-  color = mix(vec3(0.5), color, u_contrast);
+  color = pow(color, 1.0 / (u_contrast + 0.01));
 
-  // Add shimmer from interference
-  float shimmer = sin(p.x * 15.0 + u_time * 0.8) * sin(p.y * 15.0 - u_time * 0.6);
-  color += shimmer * 0.08 * u_contrast;
+  // Saturate — push colors further from gray
+  float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+  color = mix(vec3(luma), color, 1.5);
 
-  // Slight vignette falloff for glow-friendliness
-  color *= 1.0 - dist * 0.15;
-
-  gl_FragColor = vec4(color, 1.0);
+  gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
