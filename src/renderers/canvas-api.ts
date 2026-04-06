@@ -4,7 +4,7 @@ import { createFullscreenQuad, drawFullscreenQuad } from "../core/fullscreen-qua
 import quadVert from "../shaders/quad.vert";
 import compositeFrag from "../shaders/canvas-api-composite.frag";
 
-const MAX_ELEMENTS = 16;
+const MAX_ELEMENTS = 8;
 
 function wrapUserShader(shaderBody: string): string {
   const mainMatch = shaderBody.match(/void\s+main\s*\(\s*\)\s*\{/);
@@ -185,7 +185,7 @@ export class CanvasAPIRenderer implements CosmicRenderer {
     });
 
     for (let i = 0; i < count; i++) {
-      setUniformInt(gl, this.program, `u_elements[${i}]`, i);
+      setUniformInt(gl, this.program, `u_element${i}`, i);
     }
 
     const countLoc = gl.getUniformLocation(this.program, "u_elementCount");
