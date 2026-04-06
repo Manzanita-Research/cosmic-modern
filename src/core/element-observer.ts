@@ -8,7 +8,11 @@ export class ElementObserver {
 
   constructor(container: HTMLElement) {
     this.container = container;
-    this.scan();
+
+    // Create observers before scan() since scan() uses resizeObserver
+    this.resizeObserver = new ResizeObserver(() => this.updateRects());
+    this.resizeObserver.observe(container);
+
     this.mutationObserver = new MutationObserver(() => this.scan());
     this.mutationObserver.observe(container, {
       childList: true,
@@ -16,8 +20,9 @@ export class ElementObserver {
       attributes: true,
       attributeFilter: ["class"],
     });
-    this.resizeObserver = new ResizeObserver(() => this.updateRects());
-    this.resizeObserver.observe(container);
+
+    // Initial scan after observers are ready
+    this.scan();
   }
 
   private scan(): void {

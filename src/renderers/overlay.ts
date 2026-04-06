@@ -7,20 +7,34 @@ import overlayMaskFrag from "../shaders/overlay-mask.frag";
 const MAX_ELEMENTS = 64;
 
 function wrapUserShader(shaderBody: string): string {
-  const wrapper = `
-vec4 cosmicShader(vec2 uv, vec2 cs_resolution, float cs_time, vec2 cs_mouse) {
-  vec2 u_resolution = cs_resolution;
-  float u_time = cs_time;
-  vec2 u_mouse = cs_mouse;
-  vec4 gl_FragColor;
-  {
-    ${shaderBody}
+  // The user shader may define helper functions before main().
+  // We need to:
+  // 1. Extract everything before void main() as top-level helpers
+  // 2. Convert void main() { ... } into cosmicShader() { ... }
+  const mainMatch = shaderBody.match(/void\s+main\s*\(\s*\)\s*\{/);
+  let helpers = "";
+  let mainBody = shaderBody;
+
+  if (mainMatch && mainMatch.index !== undefined) {
+    helpers = shaderBody.slice(0, mainMatch.index);
+    mainBody = shaderBody.slice(mainMatch.index);
   }
-  return gl_FragColor;
-}
-`;
+
+  // Replace void main() with cosmicShader function signature
+  // and inject uniform remapping at the top of the function body
+  const transformed = mainBody
+    .replace(/void\s+main\s*\(\s*\)/, "vec4 cosmicShader(vec2 uv, vec2 cs_resolution, float cs_time, vec2 cs_mouse)")
+    .replace(/\{/, `{\n  vec2 u_resolution = cs_resolution;\n  float u_time = cs_time;\n  vec2 u_mouse = cs_mouse;\n  vec4 _fragColor;\n`)
+    .replace(/gl_FragColor\s*=/g, "_fragColor =");
+
+  // Add return statement before the closing brace
+  const lastBrace = transformed.lastIndexOf("}");
+  const withReturn = transformed.slice(0, lastBrace) + "  return _fragColor;\n}";
+
+  const wrapper = helpers + "\n" + withReturn;
+  // Replace the dummy cosmicShader stub with the real one
   return overlayMaskFrag.replace(
-    "// __COSMIC_SHADER_PLACEHOLDER__",
+    /vec4 cosmicShader\(vec2 uv, vec2 res, float t, vec2 m\) \{ return vec4\(0\.0\); \}/,
     wrapper
   );
 }

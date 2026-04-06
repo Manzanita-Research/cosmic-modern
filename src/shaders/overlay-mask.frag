@@ -13,7 +13,7 @@ uniform vec4 u_rects[MAX_ELEMENTS];
 uniform float u_radii[MAX_ELEMENTS];
 uniform int u_elementCount;
 
-// __COSMIC_SHADER_PLACEHOLDER__
+vec4 cosmicShader(vec2 uv, vec2 res, float t, vec2 m) { return vec4(0.0); }
 
 float sdRoundBox(vec2 p, vec2 halfSize, float radius) {
   vec2 q = abs(p) - halfSize + radius;

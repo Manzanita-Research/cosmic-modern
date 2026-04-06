@@ -25,18 +25,22 @@ function buildPasses(): PostPass[] {
 }
 
 function rebuildPipeline(): void {
-  pipeline?.destroy();
+  try {
+    pipeline?.destroy();
 
-  pipeline = new CosmicPipeline({
-    shader: shaders[currentShader],
-    post: buildPasses(),
-    renderer: currentRenderer,
-  });
+    pipeline = new CosmicPipeline({
+      shader: shaders[currentShader],
+      post: buildPasses(),
+      renderer: currentRenderer,
+    });
 
-  pipeline.mount(document.getElementById("content")!);
+    pipeline.mount(document.getElementById("content")!);
 
-  const badge = document.getElementById("rendererBadge")!;
-  badge.textContent = pipeline.getRendererType();
+    const badge = document.getElementById("rendererBadge")!;
+    badge.textContent = pipeline.getRendererType();
+  } catch (e) {
+    console.error("Pipeline error:", e);
+  }
 }
 
 document.getElementById("shaderSelect")!.addEventListener("change", (e) => {

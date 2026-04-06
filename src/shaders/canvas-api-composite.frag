@@ -12,7 +12,7 @@ uniform vec2 u_mouse;
 uniform sampler2D u_elements[MAX_ELEMENTS];
 uniform int u_elementCount;
 
-// __COSMIC_SHADER_PLACEHOLDER__
+vec4 cosmicShader(vec2 uv, vec2 res, float t, vec2 m) { return vec4(0.0); }
 
 void main() {
   vec4 shaderColor = cosmicShader(v_uv, u_resolution, u_time, u_mouse);

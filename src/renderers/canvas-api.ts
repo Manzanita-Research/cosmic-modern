@@ -7,20 +7,27 @@ import compositeFrag from "../shaders/canvas-api-composite.frag";
 const MAX_ELEMENTS = 16;
 
 function wrapUserShader(shaderBody: string): string {
-  const wrapper = `
-vec4 cosmicShader(vec2 uv, vec2 cs_resolution, float cs_time, vec2 cs_mouse) {
-  vec2 u_resolution = cs_resolution;
-  float u_time = cs_time;
-  vec2 u_mouse = cs_mouse;
-  vec4 gl_FragColor;
-  {
-    ${shaderBody}
+  // Same wrapping logic as overlay renderer
+  const mainMatch = shaderBody.match(/void\s+main\s*\(\s*\)\s*\{/);
+  let helpers = "";
+  let mainBody = shaderBody;
+
+  if (mainMatch && mainMatch.index !== undefined) {
+    helpers = shaderBody.slice(0, mainMatch.index);
+    mainBody = shaderBody.slice(mainMatch.index);
   }
-  return gl_FragColor;
-}
-`;
+
+  const transformed = mainBody
+    .replace(/void\s+main\s*\(\s*\)/, "vec4 cosmicShader(vec2 uv, vec2 cs_resolution, float cs_time, vec2 cs_mouse)")
+    .replace(/\{/, `{\n  vec2 u_resolution = cs_resolution;\n  float u_time = cs_time;\n  vec2 u_mouse = cs_mouse;\n  vec4 _fragColor;\n`)
+    .replace(/gl_FragColor\s*=/g, "_fragColor =");
+
+  const lastBrace = transformed.lastIndexOf("}");
+  const withReturn = transformed.slice(0, lastBrace) + "  return _fragColor;\n}";
+
+  const wrapper = helpers + "\n" + withReturn;
   return compositeFrag.replace(
-    "// __COSMIC_SHADER_PLACEHOLDER__",
+    /vec4 cosmicShader\(vec2 uv, vec2 res, float t, vec2 m\) \{ return vec4\(0\.0\); \}/,
     wrapper
   );
 }
