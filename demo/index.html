@@ -91,86 +91,10 @@
     svg.cosmic-svg {
       overflow: visible;
     }
-
-    .controls {
-      position: fixed;
-      top: 1rem;
-      right: 1rem;
-      background: rgba(20, 20, 20, 0.9);
-      backdrop-filter: blur(10px);
-      border: 1px solid #333;
-      border-radius: 12px;
-      padding: 1rem;
-      font-size: 0.8rem;
-      z-index: 1000;
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-      min-width: 200px;
-    }
-
-    .controls label {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .controls select, .controls input {
-      background: #222;
-      border: 1px solid #444;
-      border-radius: 4px;
-      color: #fff;
-      padding: 0.25rem 0.5rem;
-      font-size: 0.75rem;
-    }
-
-    .renderer-badge {
-      font-size: 0.65rem;
-      padding: 0.2rem 0.5rem;
-      border-radius: 4px;
-      background: #1a1a2e;
-      border: 1px solid #333;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
   </style>
 </head>
 <body>
-  <div class="controls">
-    <div>
-      <strong>cosmic-modern</strong>
-      <span class="renderer-badge" id="rendererBadge">—</span>
-    </div>
-    <label>
-      Shader
-      <select id="shaderSelect">
-        <option value="iridescence">Iridescence</option>
-        <option value="plasma">Plasma</option>
-        <option value="noise">Noise Field</option>
-      </select>
-    </label>
-    <label>
-      Renderer
-      <select id="rendererSelect">
-        <option value="auto">Auto</option>
-        <option value="overlay">Overlay</option>
-        <option value="canvas-api">Canvas API</option>
-      </select>
-    </label>
-    <label>
-      Bloom
-      <input type="checkbox" id="bloomToggle" checked>
-    </label>
-    <label>
-      Interlace
-      <input type="checkbox" id="interlaceToggle">
-    </label>
-    <label>
-      Chromatic
-      <input type="checkbox" id="chromaticToggle">
-    </label>
-  </div>
+  <div id="dialkit-root"></div>
 
   <div class="layout" id="content">
     <div>
@@ -199,6 +123,6 @@
     </svg>
   </div>
 
-  <script type="module" src="./demo.ts"></script>
+  <script type="module" src="./demo.tsx"></script>
 </body>
 </html>
