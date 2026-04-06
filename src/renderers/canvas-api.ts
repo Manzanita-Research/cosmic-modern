@@ -76,7 +76,7 @@ export class CanvasAPIRenderer implements CosmicRenderer {
     this.maskWrapper.style.cssText = `
       position: absolute; top: 0; left: 0;
       width: 100%; height: 100%;
-      overflow: hidden;
+      overflow-y: auto; overflow-x: hidden;
     `;
 
     // Preserve the container's layout styles on an inner div
@@ -147,18 +147,18 @@ export class CanvasAPIRenderer implements CosmicRenderer {
     const hasOnpaint = "onpaint" in canvas;
     const hasRequestPaint = typeof (canvas as any).requestPaint === "function";
     const hasTexElement = typeof (gl as any).texElementImage2D === "function";
-    console.log("[cosmic-modern] API detection:", {
-      layoutSubtree: (canvas as any).layoutSubtree,
-      onpaint: hasOnpaint,
-      requestPaint: hasRequestPaint,
-      texElementImage2D: hasTexElement,
-      wrapper: this.maskWrapper,
-    });
+    // console.log("[cosmic-modern] API detection:", {
+    //   layoutSubtree: (canvas as any).layoutSubtree,
+    //   onpaint: hasOnpaint,
+    //   requestPaint: hasRequestPaint,
+    //   texElementImage2D: hasTexElement,
+    //   wrapper: this.maskWrapper,
+    // });
 
     // Try both callback styles — property assignment AND addEventListener.
     // The WICG IDL defines onpaint as EventHandler, so 'paint' event should work.
     const handlePaint = () => {
-      console.log("[cosmic-modern] paint event fired!");
+      // console.log("[cosmic-modern] paint event fired!");
       this.uploadElementTextures();
     };
 
@@ -172,11 +172,11 @@ export class CanvasAPIRenderer implements CosmicRenderer {
       // Defer to next frame to match the WICG example pattern (after load)
       requestAnimationFrame(() => {
         (canvas as any).requestPaint();
-        console.log("[cosmic-modern] requestPaint() called");
+        // console.log("[cosmic-modern] requestPaint() called");
       });
     } else {
       // If requestPaint doesn't exist, try uploading directly
-      console.warn("[cosmic-modern] requestPaint not available, uploading directly");
+      // console.warn("[cosmic-modern] requestPaint not available, uploading directly");
       requestAnimationFrame(() => this.uploadElementTextures());
     }
   }
@@ -186,7 +186,7 @@ export class CanvasAPIRenderer implements CosmicRenderer {
     const gl = this.gl;
 
     if (!this.maskWrapper) {
-      console.warn("[cosmic-modern] No mask wrapper — skipping texture upload");
+      // console.warn("[cosmic-modern] No mask wrapper — skipping texture upload");
       return;
     }
 
@@ -199,9 +199,9 @@ export class CanvasAPIRenderer implements CosmicRenderer {
       );
       this.elementCount = 1;
       this.texturesReady = true;
-      console.log("[cosmic-modern] texElementImage2D succeeded on wrapper");
+      // console.log("[cosmic-modern] texElementImage2D succeeded on wrapper");
     } catch (e) {
-      console.warn("[cosmic-modern] texElementImage2D failed:", e);
+      // console.warn("[cosmic-modern] texElementImage2D failed:", e);
     }
   }
 
