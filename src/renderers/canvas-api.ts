@@ -211,6 +211,14 @@ export class CanvasAPIRenderer implements CosmicRenderer {
 
     drawFullscreenQuad(gl, this.quad);
 
+    // Unbind all element textures before blitting — Chrome detects
+    // feedback loops conservatively if textures from canvas children
+    // are still bound while rendering to any related framebuffer
+    for (let i = 0; i < MAX_ELEMENTS; i++) {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    }
+
     // Step 2: Blit intermediate result to output framebuffer
     gl.bindFramebuffer(gl.FRAMEBUFFER, outputFramebuffer);
     gl.viewport(0, 0, w, h);
