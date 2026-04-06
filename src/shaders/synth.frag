@@ -1,17 +1,18 @@
-// Synth — parametric oscillating color field
+// Synth — parametric oscillating color field with mirror symmetry
 // Per-channel control over contrast, oscillation frequency, and phase offset.
-// Based on IQ cosine palettes with spatial interference patterns.
+// abs() folds UV space for kaleidoscopic mirroring.
 
 uniform vec3 u_contrast;
 uniform vec3 u_osc;
 uniform vec3 u_phase;
 
 void main() {
-  vec2 p = uv * 2.0 - 1.0;
+  // Mirror fold — abs() creates 4-way symmetry
+  vec2 p = abs(uv * 2.0 - 1.0);
   float dist = length(p);
   float angle = atan(p.y, p.x);
 
-  // Layered interference pattern
+  // Layered interference on the folded space
   float wave1 = sin(dist * 10.0 - u_time * 1.2 + angle * 3.0);
   float wave2 = sin(p.x * 8.0 - u_time * 0.7 + p.y * 6.0);
   float wave3 = cos(angle * 5.0 + dist * 7.0 - u_time * 0.9);
