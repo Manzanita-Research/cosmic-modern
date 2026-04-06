@@ -98,67 +98,23 @@ export class CanvasAPIRenderer implements CosmicRenderer {
       this.elementTextures.push(tex);
     }
 
-    // Listen for the paint event — only then can we call texElementImage2D
+    // The paint event fires when canvas children change. We use it to
+    // upload element textures — the actual draw happens in render().
     (canvas as any).onpaint = () => {
       this.paintReady = true;
-      this.renderInternal();
+      this.uploadElementTextures();
     };
 
     // Request the first paint
     (canvas as any).requestPaint?.();
   }
 
-  render(
-    elements: CosmicElement[],
-    time: number,
-    mouse: [number, number],
-    outputFramebuffer: WebGLFramebuffer | null
-  ): void {
-    // Store latest state for when paint fires
-    this.pendingElements = elements;
-    this._time = time;
-    this._mouse = mouse;
-    this._outputFBO = outputFramebuffer;
-
-    // Request a paint event for this frame
-    (this.canvas as any).requestPaint?.();
-
-    // If paint hasn't fired yet, just render the shader without element masking
-    if (!this.paintReady) {
-      this.renderShaderOnly(time, mouse, outputFramebuffer);
-    }
-  }
-
-  private _time = 0;
-  private _mouse: [number, number] = [0, 0];
-  private _outputFBO: WebGLFramebuffer | null = null;
-
-  private renderShaderOnly(time: number, mouse: [number, number], outputFBO: WebGLFramebuffer | null): void {
-    const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, outputFBO);
-    gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-
-    gl.useProgram(this.program);
-    setUniforms(gl, this.program, {
-      u_resolution: [gl.canvas.width, gl.canvas.height] as [number, number],
-      u_time: time,
-      u_mouse: mouse,
-    });
-
-    const countLoc = gl.getUniformLocation(this.program, "u_elementCount");
-    if (countLoc) gl.uniform1i(countLoc, 0);
-
-    drawFullscreenQuad(gl, this.quad);
-  }
-
-  private renderInternal(): void {
+  /** Upload .cosmic elements as textures. Called from onpaint. */
+  private uploadElementTextures(): void {
     const gl = this.gl;
     const elements = this.pendingElements;
     const count = Math.min(elements.length, MAX_ELEMENTS);
 
-    // Upload each .cosmic element as a texture via texElementImage2D
     for (let i = 0; i < count; i++) {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, this.elementTextures[i]);
@@ -171,8 +127,24 @@ export class CanvasAPIRenderer implements CosmicRenderer {
         console.warn(`texElementImage2D failed for element ${i}:`, e);
       }
     }
+    this.uploadedCount = count;
+  }
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this._outputFBO);
+  private uploadedCount = 0;
+
+  render(
+    elements: CosmicElement[],
+    time: number,
+    mouse: [number, number],
+    outputFramebuffer: WebGLFramebuffer | null
+  ): void {
+    this.pendingElements = elements;
+
+    // Request a paint to upload textures for next frame
+    (this.canvas as any).requestPaint?.();
+
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, outputFramebuffer);
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -180,11 +152,15 @@ export class CanvasAPIRenderer implements CosmicRenderer {
     gl.useProgram(this.program);
     setUniforms(gl, this.program, {
       u_resolution: [gl.canvas.width, gl.canvas.height] as [number, number],
-      u_time: this._time,
-      u_mouse: this._mouse,
+      u_time: time,
+      u_mouse: mouse,
     });
 
+    // Bind element textures that were uploaded in onpaint
+    const count = this.paintReady ? this.uploadedCount : 0;
     for (let i = 0; i < count; i++) {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, this.elementTextures[i]);
       setUniformInt(gl, this.program, `u_element${i}`, i);
     }
 
