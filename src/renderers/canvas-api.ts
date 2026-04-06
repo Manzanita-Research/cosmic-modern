@@ -6,16 +6,6 @@ import compositeFrag from "../shaders/canvas-api-composite.frag";
 
 const MAX_ELEMENTS = 8;
 
-// Simple passthrough shader to blit an FBO to screen
-const blitFrag = `#version 300 es
-precision highp float;
-in vec2 v_uv;
-out vec4 fragColor;
-uniform sampler2D u_input;
-void main() {
-  fragColor = texture(u_input, v_uv);
-}`;
-
 function wrapUserShader(shaderBody: string): string {
   const mainMatch = shaderBody.match(/void\s+main\s*\(\s*\)\s*\{/);
   let helpers = "";
@@ -57,7 +47,6 @@ export class CanvasAPIRenderer implements CosmicRenderer {
   private canvas!: HTMLCanvasElement;
   private container!: HTMLElement;
   private program!: WebGLProgram;
-  private blitProgram!: WebGLProgram;
   private quad!: WebGLVertexArrayObject;
   private elementTextures: WebGLTexture[] = [];
   private paintReady = false;
@@ -79,7 +68,6 @@ export class CanvasAPIRenderer implements CosmicRenderer {
 
     const fragSource = wrapUserShader(this.shaderSource);
     this.program = createProgram(gl, quadVert, fragSource);
-    this.blitProgram = createProgram(gl, quadVert, blitFrag);
     this.quad = createFullscreenQuad(gl);
 
     // Set layoutsubtree — this opts children into layout
@@ -211,24 +199,22 @@ export class CanvasAPIRenderer implements CosmicRenderer {
 
     drawFullscreenQuad(gl, this.quad);
 
-    // Unbind all element textures before blitting — Chrome detects
-    // feedback loops conservatively if textures from canvas children
-    // are still bound while rendering to any related framebuffer
+    // Unbind all element textures
     for (let i = 0; i < MAX_ELEMENTS; i++) {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, null);
     }
 
-    // Step 2: Blit intermediate result to output framebuffer
-    gl.bindFramebuffer(gl.FRAMEBUFFER, outputFramebuffer);
-    gl.viewport(0, 0, w, h);
-
-    gl.useProgram(this.blitProgram);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.intermediateTexture);
-    setUniformInt(gl, this.blitProgram, "u_input", 0);
-
-    drawFullscreenQuad(gl, this.quad);
+    // Step 2: Blit intermediate FBO to output using blitFramebuffer.
+    // We can't use a shader blit because Chrome's feedback detection
+    // taints the entire texture chain: canvas children → element textures
+    // → intermediate texture → output. blitFramebuffer bypasses the
+    // texture pipeline entirely, avoiding the feedback loop.
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.intermediateFBO);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, outputFramebuffer);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
   }
 
   destroy(): void {
@@ -241,7 +227,6 @@ export class CanvasAPIRenderer implements CosmicRenderer {
 
     const gl = this.gl;
     gl.deleteProgram(this.program);
-    gl.deleteProgram(this.blitProgram);
     gl.deleteVertexArray(this.quad);
     if (this.intermediateFBO) gl.deleteFramebuffer(this.intermediateFBO);
     if (this.intermediateTexture) gl.deleteTexture(this.intermediateTexture);
