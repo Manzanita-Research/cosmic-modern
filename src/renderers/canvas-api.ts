@@ -6,6 +6,16 @@ import compositeFrag from "../shaders/canvas-api-composite.frag";
 
 const MAX_ELEMENTS = 8;
 
+// Simple passthrough shader to blit an FBO to screen
+const blitFrag = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 fragColor;
+uniform sampler2D u_input;
+void main() {
+  fragColor = texture(u_input, v_uv);
+}`;
+
 function wrapUserShader(shaderBody: string): string {
   const mainMatch = shaderBody.match(/void\s+main\s*\(\s*\)\s*\{/);
   let helpers = "";
@@ -34,22 +44,31 @@ function wrapUserShader(shaderBody: string): string {
 /**
  * Canvas API Renderer — uses the HTML-in-Canvas API (Chrome Canary).
  *
- * Requires chrome://flags/#canvas-draw-element to be enabled.
+ * Requires chrome://flags/#canvas-draw-element in Chrome Canary.
  *
- * Key constraints from the WICG spec:
- * - Elements drawn via texElementImage2D must be DIRECT children of the canvas
- * - Must wait for the `paint` event before calling texElementImage2D
- * - Use canvas.requestPaint() to trigger paint events each frame
+ * Uses an intermediate FBO to avoid feedback loops: element textures
+ * are uploaded from canvas children, so rendering directly to the
+ * canvas's default framebuffer while reading those textures creates
+ * a circular dependency. We render to an intermediate FBO first,
+ * then blit to the output.
  */
 export class CanvasAPIRenderer implements CosmicRenderer {
   private gl!: WebGL2RenderingContext;
   private canvas!: HTMLCanvasElement;
   private container!: HTMLElement;
   private program!: WebGLProgram;
+  private blitProgram!: WebGLProgram;
   private quad!: WebGLVertexArrayObject;
   private elementTextures: WebGLTexture[] = [];
   private paintReady = false;
   private pendingElements: CosmicElement[] = [];
+  private uploadedCount = 0;
+
+  // Intermediate FBO to break feedback loop
+  private intermediateFBO: WebGLFramebuffer | null = null;
+  private intermediateTexture: WebGLTexture | null = null;
+  private fboWidth = 0;
+  private fboHeight = 0;
 
   constructor(private shaderSource: string) {}
 
@@ -60,18 +79,17 @@ export class CanvasAPIRenderer implements CosmicRenderer {
 
     const fragSource = wrapUserShader(this.shaderSource);
     this.program = createProgram(gl, quadVert, fragSource);
+    this.blitProgram = createProgram(gl, quadVert, blitFrag);
     this.quad = createFullscreenQuad(gl);
 
     // Set layoutsubtree — this opts children into layout
     canvas.setAttribute("layoutsubtree", "");
 
     // Move ALL of container's children into the canvas as direct children
-    // The spec requires drawn elements to be direct children of the canvas
     while (container.firstChild) {
       if (container.firstChild !== canvas) {
         canvas.appendChild(container.firstChild);
       } else {
-        // Skip the canvas itself if it's already in the container
         const next = container.firstChild.nextSibling;
         if (next) canvas.appendChild(next);
         else break;
@@ -98,18 +116,39 @@ export class CanvasAPIRenderer implements CosmicRenderer {
       this.elementTextures.push(tex);
     }
 
-    // The paint event fires when canvas children change. We use it to
-    // upload element textures — the actual draw happens in render().
+    // Paint event: upload element textures (draw happens in render())
     (canvas as any).onpaint = () => {
       this.paintReady = true;
       this.uploadElementTextures();
     };
 
-    // Request the first paint
     (canvas as any).requestPaint?.();
   }
 
-  /** Upload .cosmic elements as textures. Called from onpaint. */
+  private ensureIntermediateFBO(width: number, height: number): void {
+    if (this.fboWidth === width && this.fboHeight === height) return;
+    const gl = this.gl;
+
+    if (this.intermediateFBO) gl.deleteFramebuffer(this.intermediateFBO);
+    if (this.intermediateTexture) gl.deleteTexture(this.intermediateTexture);
+
+    this.intermediateTexture = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.intermediateTexture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    this.intermediateFBO = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.intermediateFBO);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.intermediateTexture, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    this.fboWidth = width;
+    this.fboHeight = height;
+  }
+
   private uploadElementTextures(): void {
     const gl = this.gl;
     const elements = this.pendingElements;
@@ -130,8 +169,6 @@ export class CanvasAPIRenderer implements CosmicRenderer {
     this.uploadedCount = count;
   }
 
-  private uploadedCount = 0;
-
   render(
     elements: CosmicElement[],
     time: number,
@@ -139,24 +176,29 @@ export class CanvasAPIRenderer implements CosmicRenderer {
     outputFramebuffer: WebGLFramebuffer | null
   ): void {
     this.pendingElements = elements;
-
-    // Request a paint to upload textures for next frame
     (this.canvas as any).requestPaint?.();
 
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, outputFramebuffer);
-    gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+    const w = gl.canvas.width;
+    const h = gl.canvas.height;
+
+    // Step 1: Render shader + element masking to intermediate FBO
+    // This avoids feedback loops from element textures referencing
+    // the canvas's own backbuffer
+    this.ensureIntermediateFBO(w, h);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.intermediateFBO);
+    gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
     gl.useProgram(this.program);
     setUniforms(gl, this.program, {
-      u_resolution: [gl.canvas.width, gl.canvas.height] as [number, number],
+      u_resolution: [w, h] as [number, number],
       u_time: time,
       u_mouse: mouse,
     });
 
-    // Bind element textures that were uploaded in onpaint
     const count = this.paintReady ? this.uploadedCount : 0;
     for (let i = 0; i < count; i++) {
       gl.activeTexture(gl.TEXTURE0 + i);
@@ -168,20 +210,35 @@ export class CanvasAPIRenderer implements CosmicRenderer {
     if (countLoc) gl.uniform1i(countLoc, count);
 
     drawFullscreenQuad(gl, this.quad);
+
+    // Step 2: Blit intermediate result to output framebuffer
+    gl.bindFramebuffer(gl.FRAMEBUFFER, outputFramebuffer);
+    gl.viewport(0, 0, w, h);
+
+    gl.useProgram(this.blitProgram);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.intermediateTexture);
+    setUniformInt(gl, this.blitProgram, "u_input", 0);
+
+    drawFullscreenQuad(gl, this.quad);
   }
 
   destroy(): void {
     (this.canvas as any).onpaint = null;
 
-    // Move children back from canvas to container before removing canvas
+    // Move children back from canvas to container
     while (this.canvas.firstChild) {
       this.container.appendChild(this.canvas.firstChild);
     }
 
-    this.gl.deleteProgram(this.program);
-    this.gl.deleteVertexArray(this.quad);
+    const gl = this.gl;
+    gl.deleteProgram(this.program);
+    gl.deleteProgram(this.blitProgram);
+    gl.deleteVertexArray(this.quad);
+    if (this.intermediateFBO) gl.deleteFramebuffer(this.intermediateFBO);
+    if (this.intermediateTexture) gl.deleteTexture(this.intermediateTexture);
     for (const tex of this.elementTextures) {
-      this.gl.deleteTexture(tex);
+      gl.deleteTexture(tex);
     }
   }
 }
