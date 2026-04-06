@@ -25,8 +25,8 @@ function Controls() {
     },
     renderer: {
       type: "select" as const,
-      options: ["auto", "overlay", "canvas-api"],
-      default: "auto",
+      options: ["canvas-api", "overlay", "auto"],
+      default: "canvas-api",
     },
     bloom: {
       enabled: true,
