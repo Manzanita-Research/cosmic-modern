@@ -1,0 +1,14 @@
+{
+  "name": "cosmic-modern",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/bun": "latest",
+    "vite": "^8.0.5",
+    "vite-plugin-glsl": "^1.6.0"
+  },
+  "peerDependencies": {
+    "typescript": "^6.0.2"
+  }
+}
