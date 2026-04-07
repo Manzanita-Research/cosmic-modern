@@ -27,7 +27,7 @@ export class ElementObserver {
 
   private scan(): void {
     const current = new Set(
-      this.container.querySelectorAll<HTMLElement>(".cosmic")
+      this.container.querySelectorAll<HTMLElement>(".cosmic, .cosmic-text, .cosmic-border")
     );
     for (const el of this.elements.keys()) {
       if (!current.has(el)) {

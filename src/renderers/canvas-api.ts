@@ -114,18 +114,26 @@ export class CanvasAPIRenderer implements CosmicRenderer {
     canvas.style.top = "0";
     canvas.style.left = "0";
 
-    // Inject CSS so .cosmic elements render with solid white backgrounds.
-    // texElementImage2D captures the element's visual appearance as a texture;
-    // white backgrounds give us alpha=1 in the mask where elements are.
-    // With layoutsubtree, the canvas WebGL output replaces the visual rendering,
-    // so users see the shader, not the white fills.
+    // Inject CSS so cosmic elements create the right alpha mask for texElementImage2D.
+    // .cosmic        → full white fill (shapes, divs)
+    // .cosmic-text   → white text on transparent bg (text glyphs = alpha mask)
+    // .cosmic-border → (future) border-only fill
+    // With layoutsubtree, the canvas WebGL output replaces the visual rendering.
     this.maskStyle = document.createElement("style");
     this.maskStyle.textContent = `
       canvas[layoutsubtree="true"] .cosmic {
         background: white !important;
+      }
+      canvas[layoutsubtree="true"] .cosmic-text {
+        background: transparent !important;
+        color: white !important;
         -webkit-text-fill-color: white !important;
-        -webkit-background-clip: border-box !important;
-        background-clip: border-box !important;
+      }
+      canvas[layoutsubtree="true"] .cosmic-text > * {
+        background: transparent !important;
+        color: white !important;
+        -webkit-text-fill-color: white !important;
+        mix-blend-mode: normal !important;
       }
     `;
     document.head.appendChild(this.maskStyle);

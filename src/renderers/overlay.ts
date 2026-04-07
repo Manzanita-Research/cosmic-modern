@@ -54,7 +54,7 @@ export class OverlayRenderer implements CosmicRenderer {
     this.quad = createFullscreenQuad(gl);
 
     this.styleEl = document.createElement("style");
-    this.styleEl.textContent = ".cosmic { background: transparent !important; }";
+    this.styleEl.textContent = ".cosmic, .cosmic-text, .cosmic-border { background: transparent !important; }";
     document.head.appendChild(this.styleEl);
 
     canvas.style.position = "fixed";
