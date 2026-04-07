@@ -82,6 +82,25 @@ export class CosmicPipeline {
     this.animationId = requestAnimationFrame(this.tick);
   };
 
+  /** Update custom shader uniforms without rebuilding the pipeline. */
+  setUniforms(uniforms: Record<string, UniformValue>): void {
+    this.options.uniforms = uniforms;
+  }
+
+  /** Replace post-processing passes without rebuilding the renderer. */
+  setPost(passes: PostPass[]): void {
+    if (!this.gl) return;
+    this.postChain?.destroy();
+    this.postChain = new PostProcessingChain(this.gl, passes);
+    if (this.canvas) {
+      const dpr = window.devicePixelRatio || 1;
+      this.postChain.resize(
+        Math.round(this.canvas.clientWidth * dpr),
+        Math.round(this.canvas.clientHeight * dpr)
+      );
+    }
+  }
+
   getRendererType(): "canvas-api" | "overlay" {
     return this.renderer instanceof CanvasAPIRenderer ? "canvas-api" : "overlay";
   }

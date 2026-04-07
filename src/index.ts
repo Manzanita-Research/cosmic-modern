@@ -6,4 +6,5 @@ export { bloom, type BloomOptions } from "./passes/bloom";
 export { interlace, type InterlaceOptions } from "./passes/interlace";
 export { chromaticAberration, type ChromaticAberrationOptions } from "./passes/chromatic-aberration";
 export { grain, type GrainOptions } from "./passes/grain";
+export { mist, type MistOptions } from "./passes/mist";
 export { customPass } from "./passes/custom";
